@@ -62,6 +62,9 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
     /** Keeping track of the special keys acting as Ctrl and Fn for the soft keyboard and other hardware keys. */
     boolean mVirtualControlKeyDown, mVirtualFnKeyDown;
 
+    /** Whether the volume-up + volume-down combo already opened a new session during this press. */
+    private boolean mVolumeKeysComboTriggered;
+
     private Runnable mShowSoftKeyboardRunnable;
 
     private boolean mShowSoftKeyboardIgnoreOnce;
@@ -300,7 +303,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
         return handleVirtualKeys(keyCode, e, false);
     }
 
-    /** Handle dedicated volume buttons as virtual keys if applicable. */
+    /** Handle dedicated volume buttons for session switching if virtual volume keys are enabled. */
     private boolean handleVirtualKeys(int keyCode, KeyEvent event, boolean down) {
         InputDevice inputDevice = event.getDevice();
         if (mActivity.getProperties().areVirtualVolumeKeysDisabled()) {
@@ -310,9 +313,35 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             return false;
         } else if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             mVirtualControlKeyDown = down;
+            if (down && event.getRepeatCount() == 0) {
+                if (mVirtualFnKeyDown) {
+                    if (!mVolumeKeysComboTriggered) {
+                        mVolumeKeysComboTriggered = true;
+                        // Revert the previous session switch performed by the volume-up key.
+                        mTermuxTerminalSessionActivityClient.switchToSession(true);
+                        mTermuxTerminalSessionActivityClient.addNewSession(false, null);
+                    }
+                } else {
+                    mTermuxTerminalSessionActivityClient.switchToSession(true);
+                }
+            }
+            if (!down && !mVirtualFnKeyDown) mVolumeKeysComboTriggered = false;
             return true;
         } else if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
             mVirtualFnKeyDown = down;
+            if (down && event.getRepeatCount() == 0) {
+                if (mVirtualControlKeyDown) {
+                    if (!mVolumeKeysComboTriggered) {
+                        mVolumeKeysComboTriggered = true;
+                        // Revert the next session switch performed by the volume-down key.
+                        mTermuxTerminalSessionActivityClient.switchToSession(false);
+                        mTermuxTerminalSessionActivityClient.addNewSession(false, null);
+                    }
+                } else {
+                    mTermuxTerminalSessionActivityClient.switchToSession(false);
+                }
+            }
+            if (!down && !mVirtualControlKeyDown) mVolumeKeysComboTriggered = false;
             return true;
         }
         return false;
